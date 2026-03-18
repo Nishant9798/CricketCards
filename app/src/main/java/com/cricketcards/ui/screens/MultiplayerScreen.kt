@@ -1,7 +1,11 @@
 package com.cricketcards.ui.screens
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -19,8 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.scale
@@ -47,6 +49,19 @@ fun MultiplayerScreen(
     onReroll: () -> Unit,
     onLeave: () -> Unit
 ) {
+    // Floating orb animations
+    val infiniteTransition = rememberInfiniteTransition(label = "mpOrbs")
+    val orb1Y by infiniteTransition.animateFloat(
+        initialValue = 0f, targetValue = 20f,
+        animationSpec = infiniteRepeatable(tween(4000, easing = EaseInOutSine), RepeatMode.Reverse),
+        label = "mpOrb1"
+    )
+    val orb2Y by infiniteTransition.animateFloat(
+        initialValue = 10f, targetValue = -15f,
+        animationSpec = infiniteRepeatable(tween(3200, easing = EaseInOutSine), RepeatMode.Reverse),
+        label = "mpOrb2"
+    )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -56,6 +71,34 @@ fun MultiplayerScreen(
                 )
             )
     ) {
+        // Floating ambient orbs (background decoration)
+        Box(
+            modifier = Modifier
+                .size(220.dp)
+                .offset(x = (-40).dp, y = (120 + orb1Y).dp)
+                .blur(80.dp)
+                .alpha(0.15f)
+                .background(Color(0xFF1B5E20), CircleShape)
+        )
+        Box(
+            modifier = Modifier
+                .size(180.dp)
+                .align(Alignment.TopEnd)
+                .offset(x = 50.dp, y = (80 + orb2Y).dp)
+                .blur(70.dp)
+                .alpha(0.12f)
+                .background(GoldAccent, CircleShape)
+        )
+        Box(
+            modifier = Modifier
+                .size(140.dp)
+                .align(Alignment.BottomStart)
+                .offset(x = 60.dp, y = (-60 + orb1Y).dp)
+                .blur(60.dp)
+                .alpha(0.08f)
+                .background(Color(0xFF1565C0), CircleShape)
+        )
+
         when (uiState.screen) {
             MPScreen.LOBBY -> LobbySection(uiState, mpMode, onSelectMode, onCreateRoom, onJoinRoom, onStartGame, onLeave)
             MPScreen.GAME -> GameSection(uiState, onStatSelected, onReroll, onLeave)
@@ -115,7 +158,7 @@ private fun LobbySection(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Online button
-            Button(
+            ScalePressButton(
                 onClick = { onSelectMode(MultiplayerMode.ONLINE) },
                 modifier = Modifier.fillMaxWidth(0.85f).height(64.dp),
                 shape = RoundedCornerShape(16.dp),
@@ -132,7 +175,7 @@ private fun LobbySection(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Local WiFi button
-            OutlinedButton(
+            ScalePressOutlinedButton(
                 onClick = { onSelectMode(MultiplayerMode.LOCAL_WIFI) },
                 modifier = Modifier.fillMaxWidth(0.85f).height(64.dp),
                 shape = RoundedCornerShape(16.dp),
@@ -175,7 +218,7 @@ private fun LobbySection(
 
             if (mode == null) {
                 // Choose create or join
-                Button(
+                ScalePressButton(
                     onClick = { mode = "create" },
                     modifier = Modifier.fillMaxWidth(0.85f).height(56.dp),
                     shape = RoundedCornerShape(16.dp),
@@ -191,7 +234,7 @@ private fun LobbySection(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                OutlinedButton(
+                ScalePressOutlinedButton(
                     onClick = { mode = "join" },
                     modifier = Modifier.fillMaxWidth(0.85f).height(56.dp),
                     shape = RoundedCornerShape(16.dp),
@@ -232,7 +275,7 @@ private fun LobbySection(
 
                 Spacer(modifier = Modifier.height(20.dp))
 
-                Button(
+                ScalePressButton(
                     onClick = { onCreateRoom(selectedPlayerCount, playerName) },
                     modifier = Modifier.fillMaxWidth(0.85f).height(52.dp),
                     shape = RoundedCornerShape(16.dp),
@@ -282,7 +325,7 @@ private fun LobbySection(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 val minCodeLength = if (isOnline) 4 else 12
-                Button(
+                ScalePressButton(
                     onClick = { onJoinRoom(roomCode, playerName) },
                     modifier = Modifier.fillMaxWidth(0.85f).height(52.dp),
                     shape = RoundedCornerShape(16.dp),
@@ -313,10 +356,7 @@ private fun LobbySection(
         } else if (inRoom) {
             // In a room - waiting for players
             // Mode badge
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = if (isOnline) Color(0xFF1565C0).copy(alpha = 0.3f) else CricketGreen.copy(alpha = 0.3f)
-            ) {
+            GlassSurface(shape = RoundedCornerShape(20.dp)) {
                 Row(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -339,23 +379,44 @@ private fun LobbySection(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0xFF1A2332)
-            ) {
+            // Room code glow animation
+            val codeGlowTransition = rememberInfiniteTransition(label = "codeGlow")
+            val codeGlowAlpha by codeGlowTransition.animateFloat(
+                initialValue = 0.15f, targetValue = 0.45f,
+                animationSpec = infiniteRepeatable(tween(2000, easing = EaseInOutSine), RepeatMode.Reverse),
+                label = "codeGlowAlpha"
+            )
+
+            GlassSurface(shape = RoundedCornerShape(16.dp)) {
                 Column(
                     modifier = Modifier.padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text("ROOM CODE", fontSize = 12.sp, color = Color(0xFF78909C), letterSpacing = 2.sp)
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        uiState.roomCode,
-                        fontSize = if (isOnline) 40.sp else 28.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = GoldAccent,
-                        letterSpacing = if (isOnline) 8.sp else 4.sp
-                    )
+                    // Pulsing glow behind room code
+                    Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .padding(horizontal = 8.dp)
+                                .blur(24.dp)
+                                .alpha(codeGlowAlpha)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(GoldAccent.copy(alpha = 0.6f), Color.Transparent)
+                                    ),
+                                    RoundedCornerShape(12.dp)
+                                )
+                        )
+                        Text(
+                            uiState.roomCode,
+                            fontSize = if (isOnline) 40.sp else 28.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = GoldAccent,
+                            letterSpacing = if (isOnline) 8.sp else 4.sp
+                        )
+                    }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         "Share this code with your opponent",
@@ -381,33 +442,40 @@ private fun LobbySection(
             Spacer(modifier = Modifier.height(8.dp))
 
             uiState.players.forEachIndexed { index, player ->
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF1A2332),
-                    modifier = Modifier.fillMaxWidth(0.85f).padding(vertical = 4.dp)
+                AnimatedVisibility(
+                    visible = true,
+                    enter = slideInHorizontally(
+                        initialOffsetX = { fullWidth -> fullWidth },
+                        animationSpec = tween(400, delayMillis = index * 120)
+                    ) + fadeIn(animationSpec = tween(400, delayMillis = index * 120))
                 ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    GlassSurface(
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(0.85f).padding(vertical = 4.dp)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (index == 0) (if (isOnline) Color(0xFF1565C0) else CricketGreen) else Color(0xFF37474F),
-                            modifier = Modifier.size(36.dp)
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("${index + 1}", fontWeight = FontWeight.Bold, color = Color.White)
+                            Surface(
+                                shape = CircleShape,
+                                color = if (index == 0) (if (isOnline) Color(0xFF1565C0) else CricketGreen) else Color(0xFF37474F),
+                                modifier = Modifier.size(36.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("${index + 1}", fontWeight = FontWeight.Bold, color = Color.White)
+                                }
                             }
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(player.name, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 16.sp)
-                        if (player.id == uiState.myPlayerId) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("(You)", color = GoldAccent, fontSize = 12.sp)
-                        }
-                        if (index == 0) {
-                            Spacer(modifier = Modifier.weight(1f))
-                            Icon(Icons.Default.Star, null, tint = GoldAccent, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(player.name, color = Color.White, fontWeight = FontWeight.Medium, fontSize = 16.sp)
+                            if (player.id == uiState.myPlayerId) {
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("(You)", color = GoldAccent, fontSize = 12.sp)
+                            }
+                            if (index == 0) {
+                                Spacer(modifier = Modifier.weight(1f))
+                                Icon(Icons.Default.Star, null, tint = GoldAccent, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }
@@ -423,7 +491,7 @@ private fun LobbySection(
             Spacer(modifier = Modifier.height(24.dp))
 
             if (uiState.isHost && uiState.players.size >= uiState.targetPlayerCount) {
-                Button(
+                ScalePressButton(
                     onClick = onStartGame,
                     modifier = Modifier.fillMaxWidth(0.85f).height(56.dp),
                     shape = RoundedCornerShape(16.dp),
@@ -519,13 +587,29 @@ private fun MultiplayerScoreBar(uiState: MultiplayerUiState, onLeave: () -> Unit
                     .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
+                // Determine the leading player (most cards) for crown icon
+                val maxCards = uiState.cardCounts.values.maxOrNull() ?: 0
+                val leaderId = if (maxCards > 0) uiState.cardCounts.entries.filter { it.value == maxCards }.map { it.key }.firstOrNull() else null
+
                 uiState.players.forEach { player ->
                     val count = uiState.cardCounts[player.id] ?: 0
                     val isMe = player.id == uiState.myPlayerId
                     val isTurn = player.id == uiState.players.find { it.name == uiState.turnPlayerName }?.id
                     val isActive = player.id in uiState.activePlayers
+                    val isLeader = player.id == leaderId && uiState.players.size > 1
 
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // Crown icon for the player with the most cards
+                        if (isLeader) {
+                            Icon(
+                                Icons.Default.Star,
+                                contentDescription = "Leader",
+                                tint = GoldAccent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.height(14.dp))
+                        }
                         Text(
                             if (isMe) "You" else player.name.take(8),
                             fontSize = 11.sp,
@@ -573,10 +657,7 @@ private fun MPPickStatPhase(uiState: MultiplayerUiState, onStatSelected: (StatCa
         val turnText = if (uiState.isMyTurn) "YOUR TURN - Pick a stat!" else "${uiState.turnPlayerName} is picking..."
         val turnColor = if (uiState.isMyTurn) GoldAccent else Color(0xFF90A4AE)
 
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = if (uiState.isMyTurn) CricketGreen.copy(alpha = 0.3f) else Color(0xFF37474F).copy(alpha = 0.3f)
-        ) {
+        GlassSurface(shape = RoundedCornerShape(20.dp)) {
             Text(
                 turnText,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -611,14 +692,14 @@ private fun MPPickStatPhase(uiState: MultiplayerUiState, onStatSelected: (StatCa
         val hasRerolls = uiState.rerollsLeft > 0
         val cardCount = uiState.cardCounts[uiState.myPlayerId] ?: 0
         if (cardCount >= 2) {
-            OutlinedButton(
+            ScalePressOutlinedButton(
                 onClick = onReroll,
                 enabled = hasRerolls,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = if (hasRerolls) Color(0xFFFFA726) else Color(0xFF616161)
                 ),
-                border = androidx.compose.foundation.BorderStroke(
+                border = BorderStroke(
                     1.dp,
                     if (hasRerolls) Color(0xFFFFA726).copy(alpha = 0.5f) else Color(0xFF424242)
                 )
@@ -649,10 +730,9 @@ private fun MPPickStatPhase(uiState: MultiplayerUiState, onStatSelected: (StatCa
             )
             Spacer(modifier = Modifier.height(4.dp))
             // Show card back placeholder
-            Surface(
+            GlassSurface(
                 modifier = Modifier.width(320.dp).height(80.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = Color(0xFF162544)
+                shape = RoundedCornerShape(16.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -691,9 +771,8 @@ private fun MPRoundResultPhase(uiState: MultiplayerUiState) {
         }
 
         AnimatedVisibility(visible = true, enter = fadeIn() + scaleIn()) {
-            Surface(
+            GlassSurface(
                 shape = RoundedCornerShape(16.dp),
-                color = resultColor.copy(alpha = 0.2f),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -900,10 +979,7 @@ private fun GameOverSection(uiState: MultiplayerUiState, onLeave: () -> Unit) {
                     animationSpec = tween(500, delayMillis = 600)
                 )
             ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFF1A2332)
-                ) {
+                GlassSurface(shape = RoundedCornerShape(20.dp)) {
                     Column(
                         modifier = Modifier.padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
@@ -961,7 +1037,7 @@ private fun GameOverSection(uiState: MultiplayerUiState, onLeave: () -> Unit) {
                 visible = visible,
                 enter = fadeIn(tween(500, delayMillis = 900))
             ) {
-                Button(
+                ScalePressButton(
                     onClick = onLeave,
                     modifier = Modifier
                         .fillMaxWidth(0.7f)
@@ -975,5 +1051,86 @@ private fun GameOverSection(uiState: MultiplayerUiState, onLeave: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+// ======================== HELPERS ========================
+
+/** A button wrapper that scales down on press for tactile feedback. */
+@Composable
+private fun ScalePressButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp),
+    colors: ButtonColors = ButtonDefaults.buttonColors(),
+    content: @Composable RowScope.() -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = 800f),
+        label = "btnScale"
+    )
+    Button(
+        onClick = onClick,
+        modifier = modifier.scale(scale),
+        enabled = enabled,
+        shape = shape,
+        colors = colors,
+        interactionSource = interactionSource,
+        content = content
+    )
+}
+
+@Composable
+private fun ScalePressOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp),
+    colors: ButtonColors = ButtonDefaults.outlinedButtonColors(),
+    border: BorderStroke? = null,
+    content: @Composable RowScope.() -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = 800f),
+        label = "obtnScale"
+    )
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.scale(scale),
+        enabled = enabled,
+        shape = shape,
+        colors = colors,
+        border = border ?: BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        interactionSource = interactionSource,
+        content = content
+    )
+}
+
+/** Glassmorphism-style Surface matching HomeScreen. */
+@Composable
+private fun GlassSurface(
+    modifier: Modifier = Modifier,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(16.dp),
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = Color(0xFF0E1A2B).copy(alpha = 0.5f),
+        border = BorderStroke(
+            1.dp,
+            Brush.verticalGradient(
+                listOf(Color(0xFF2A3A4A).copy(alpha = 0.5f), Color.Transparent)
+            )
+        )
+    ) {
+        content()
     }
 }

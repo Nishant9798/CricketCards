@@ -1,7 +1,11 @@
 package com.cricketcards.ui.screens
 
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -15,8 +19,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -25,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 import com.cricketcards.data.model.*
 import com.cricketcards.ui.components.CricketCardView
 import com.cricketcards.ui.theme.*
@@ -108,15 +115,40 @@ fun CollectionScreen(
                 }
             }
 
-            // Card grid
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(filteredCards.sortedByDescending { it.rating }) { card ->
-                    CardGridItem(card) { selectedCard = card }
+            // Card grid or empty state
+            if (filteredCards.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(64.dp),
+                            tint = Color(0xFF78909C)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            "No cards found",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color(0xFF78909C)
+                        )
+                    }
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    contentPadding = PaddingValues(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(filteredCards.sortedByDescending { it.rating }) { card ->
+                        CardGridItem(card) { selectedCard = card }
+                    }
                 }
             }
         }
@@ -129,6 +161,24 @@ fun CollectionScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     CricketCardView(card = card)
+                    IconButton(
+                        onClick = { selectedCard = null },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(4.dp)
+                            .size(36.dp)
+                            .background(
+                                Color(0xFF0A1628).copy(alpha = 0.7f),
+                                CircleShape
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "Close",
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
         }
@@ -140,13 +190,41 @@ private fun CardGridItem(card: CricketCard, onClick: () -> Unit) {
     val rarity = card.rarity()
     val rarityColor = Color(rarity.color)
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.95f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "cardScale"
+    )
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1628)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+        border = BorderStroke(
+            1.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color(0xFF2A3A4A).copy(alpha = 0.5f),
+                    Color.Transparent
+                )
+            )
+        )
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -166,21 +244,30 @@ private fun CardGridItem(card: CricketCard, onClick: () -> Unit) {
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Player image with fallback
+            // Player image with shimmer loading and fallback
             var imageLoadFailed by remember { mutableStateOf(false) }
             Box(
                 modifier = Modifier.size(80.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (!imageLoadFailed && card.imageUrl.isNotEmpty()) {
-                    AsyncImage(
+                    SubcomposeAsyncImage(
                         model = card.imageUrl,
                         contentDescription = card.name,
                         modifier = Modifier
                             .size(80.dp)
                             .clip(CircleShape),
                         contentScale = ContentScale.Crop,
-                        onError = { imageLoadFailed = true }
+                        loading = {
+                            ShimmerPlaceholder(
+                                modifier = Modifier
+                                    .size(80.dp)
+                                    .clip(CircleShape)
+                            )
+                        },
+                        error = {
+                            imageLoadFailed = true
+                        }
                     )
                 }
                 if (imageLoadFailed || card.imageUrl.isEmpty()) {
@@ -273,6 +360,31 @@ private fun CardGridItem(card: CricketCard, onClick: () -> Unit) {
             }
         }
     }
+}
+
+@Composable
+private fun ShimmerPlaceholder(modifier: Modifier = Modifier) {
+    val shimmerColors = listOf(
+        Color(0xFF1B2838),
+        Color(0xFF2A3A4A),
+        Color(0xFF1B2838)
+    )
+    val transition = rememberInfiniteTransition(label = "shimmer")
+    val translateAnim by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1000f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmerOffset"
+    )
+    val brush = Brush.linearGradient(
+        colors = shimmerColors,
+        start = Offset(translateAnim - 500f, translateAnim - 500f),
+        end = Offset(translateAnim, translateAnim)
+    )
+    Box(modifier = modifier.background(brush))
 }
 
 @Composable

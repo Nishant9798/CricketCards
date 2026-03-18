@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
         Coil.setImageLoader(imageLoader)
 
         enableEdgeToEdge()
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContent {
             CricketCardsTheme {
                 Surface(modifier = Modifier.fillMaxSize()) {

@@ -1,8 +1,12 @@
 package com.cricketcards.ui.components
 
 import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.shape.CircleShape
@@ -13,9 +17,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -39,23 +47,67 @@ fun CricketCardView(
     val rarity = card.rarity()
     val rarityColor = Color(rarity.color)
 
+    // Animated card flip
+    val flipRotation by animateFloatAsState(
+        targetValue = if (isRevealed) 0f else 180f,
+        animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing),
+        label = "cardFlip"
+    )
+
+    // Shimmer animation for revealed card border
+    val shimmerTransition = rememberInfiniteTransition(label = "shimmer")
+    val shimmerOffset by shimmerTransition.animateFloat(
+        initialValue = -500f,
+        targetValue = 1500f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmerOffset"
+    )
+
     BoxWithConstraints(modifier = modifier) {
         val compact = maxWidth < 200.dp
+        val cornerShape = RoundedCornerShape(if (compact) 14.dp else 20.dp)
+
+        // Shimmer brush for border on revealed cards
+        val borderBrush = if (isRevealed && flipRotation < 90f) {
+            Brush.linearGradient(
+                colors = listOf(
+                    rarityColor.copy(alpha = 0.5f),
+                    rarityColor,
+                    Color.White.copy(alpha = 0.8f),
+                    rarityColor,
+                    rarityColor.copy(alpha = 0.5f)
+                ),
+                start = Offset(shimmerOffset, shimmerOffset - 200f),
+                end = Offset(shimmerOffset + 400f, shimmerOffset + 200f)
+            )
+        } else {
+            Brush.linearGradient(listOf(rarityColor, rarityColor.copy(alpha = 0.5f), rarityColor))
+        }
 
         Card(
             modifier = Modifier
                 .then(if (!compact) Modifier.width(320.dp) else Modifier.fillMaxWidth())
+                .graphicsLayer {
+                    rotationY = flipRotation
+                    cameraDistance = 12f * density
+                }
                 .border(
                     width = if (compact) 2.dp else 3.dp,
-                    brush = Brush.linearGradient(listOf(rarityColor, rarityColor.copy(alpha = 0.5f), rarityColor)),
-                    shape = RoundedCornerShape(if (compact) 14.dp else 20.dp)
+                    brush = borderBrush,
+                    shape = cornerShape
                 ),
-            shape = RoundedCornerShape(if (compact) 14.dp else 20.dp),
+            shape = cornerShape,
             colors = CardDefaults.cardColors(containerColor = Color(0xFF0A1628)),
             elevation = CardDefaults.cardElevation(defaultElevation = if (compact) 6.dp else 12.dp)
         ) {
-            if (!isRevealed) {
-                CardBack(rarityColor, compact)
+            if (flipRotation > 90f) {
+                // Show card back (mirrored so it reads correctly)
+                Box(modifier = Modifier.graphicsLayer { rotationY = 180f }) {
+                    CardBack(rarityColor, compact)
+                }
             } else {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     CardHeader(card, rarityColor, rarity, compact)
@@ -70,6 +122,40 @@ fun CricketCardView(
 
 @Composable
 private fun CardBack(rarityColor: Color, compact: Boolean = false) {
+    // Rotating cricket icon
+    val infiniteTransition = rememberInfiniteTransition(label = "cardBackAnim")
+    val iconRotation by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "iconRotation"
+    )
+
+    // Shimmer gradient sweep across card back
+    val backShimmerOffset by infiniteTransition.animateFloat(
+        initialValue = -400f,
+        targetValue = 1200f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "backShimmer"
+    )
+
+    // Pulsing glow alpha
+    val glowAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.2f,
+        targetValue = 0.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "glowPulse"
+    )
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -81,11 +167,41 @@ private fun CardBack(rarityColor: Color, compact: Boolean = false) {
             ),
         contentAlignment = Alignment.Center
     ) {
+        // Shimmer overlay
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            rarityColor.copy(alpha = 0.08f),
+                            Color.White.copy(alpha = 0.05f),
+                            rarityColor.copy(alpha = 0.08f),
+                            Color.Transparent
+                        ),
+                        start = Offset(backShimmerOffset, backShimmerOffset - 100f),
+                        end = Offset(backShimmerOffset + 300f, backShimmerOffset + 100f)
+                    )
+                )
+        )
+
+        // Pulsing glow behind icon
+        Box(
+            modifier = Modifier
+                .size(if (compact) 60.dp else 120.dp)
+                .alpha(glowAlpha)
+                .blur(radius = if (compact) 16.dp else 32.dp)
+                .background(rarityColor, CircleShape)
+        )
+
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
                 imageVector = Icons.Default.SportsCricket,
                 contentDescription = null,
-                modifier = Modifier.size(if (compact) 40.dp else 80.dp),
+                modifier = Modifier
+                    .size(if (compact) 40.dp else 80.dp)
+                    .graphicsLayer { rotationZ = iconRotation },
                 tint = rarityColor.copy(alpha = 0.6f)
             )
             Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
@@ -429,36 +545,97 @@ private fun StatsGrid(
                         else -> Color(0xFF1A2332)
                     }
 
-                    Surface(
-                        onClick = { onStatClick?.invoke(stat) },
+                    // Selection bounce animation
+                    val selectionScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1f else 1f,
+                        animationSpec = if (isSelected) {
+                            keyframes {
+                                durationMillis = 300
+                                0.95f at 100
+                                1.05f at 200
+                                1f at 300
+                            }
+                        } else {
+                            tween(durationMillis = 150)
+                        },
+                        label = "selectionBounce"
+                    )
+
+                    // Glow pulse for selected stat
+                    val glowTransition = rememberInfiniteTransition(label = "statGlow_${stat.name}")
+                    val glowAlpha by glowTransition.animateFloat(
+                        initialValue = 0.0f,
+                        targetValue = if (isSelected) 0.3f else 0.0f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
+                            repeatMode = RepeatMode.Reverse
+                        ),
+                        label = "glowAlpha"
+                    )
+
+                    // Press animation via interaction source
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val isPressed by interactionSource.collectIsPressedAsState()
+                    val pressScale by animateFloatAsState(
+                        targetValue = if (isPressed) 0.92f else 1f,
+                        animationSpec = tween(durationMillis = 100),
+                        label = "pressScale"
+                    )
+
+                    Box(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(vertical = if (compact) 1.dp else 2.dp),
-                        shape = RoundedCornerShape(if (compact) 6.dp else 8.dp),
-                        color = bgColor,
-                        enabled = onStatClick != null
+                            .padding(vertical = if (compact) 1.dp else 2.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(
-                                vertical = if (compact) 2.dp else 4.dp,
-                                horizontal = if (compact) 2.dp else 4.dp
-                            ),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                        // Glow layer behind selected stat
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .alpha(glowAlpha)
+                                    .blur(radius = 8.dp)
+                                    .background(
+                                        color = if (isWinningStat) Color(0xFF4CAF50) else Color(0xFFEF5350),
+                                        shape = RoundedCornerShape(if (compact) 6.dp else 8.dp)
+                                    )
+                            )
+                        }
+
+                        Surface(
+                            onClick = { onStatClick?.invoke(stat) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    scaleX = pressScale * selectionScale
+                                    scaleY = pressScale * selectionScale
+                                },
+                            shape = RoundedCornerShape(if (compact) 6.dp else 8.dp),
+                            color = bgColor,
+                            enabled = onStatClick != null,
+                            interactionSource = interactionSource
                         ) {
-                            Text(
-                                stat.display,
-                                fontSize = if (compact) 6.sp else 8.sp,
-                                color = Color(0xFF90A4AE),
-                                textAlign = TextAlign.Center,
-                                maxLines = 1
-                            )
-                            Text(
-                                value,
-                                fontSize = if (compact) 10.sp else 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSelected) Color.White else GoldAccent,
-                                textAlign = TextAlign.Center
-                            )
+                            Column(
+                                modifier = Modifier.padding(
+                                    vertical = if (compact) 2.dp else 4.dp,
+                                    horizontal = if (compact) 2.dp else 4.dp
+                                ),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    stat.display,
+                                    fontSize = if (compact) 8.sp else 8.sp,
+                                    color = Color(0xFF90A4AE),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    value,
+                                    fontSize = if (compact) 11.sp else 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) Color.White else GoldAccent,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }

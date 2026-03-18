@@ -22,7 +22,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,11 +70,27 @@ fun GameScreen(
         ) {
             ScoreBar(gameState, onBackToHome)
 
-            when (gameState.phase) {
-                GamePhase.PICK_STAT -> PickStatPhase(gameState, onStatSelected)
-                GamePhase.ROUND_RESULT -> RoundResultPhase(gameState, onNextRound)
-                GamePhase.GAME_OVER -> GameOverPhase(gameState, onBackToHome)
-                else -> {}
+            AnimatedContent(
+                targetState = gameState.phase,
+                transitionSpec = {
+                    (fadeIn(animationSpec = tween(300)) + slideInVertically(
+                        initialOffsetY = { 30 },
+                        animationSpec = tween(300)
+                    )).togetherWith(
+                        fadeOut(animationSpec = tween(200)) + slideOutVertically(
+                            targetOffsetY = { -30 },
+                            animationSpec = tween(200)
+                        )
+                    )
+                },
+                label = "phaseTransition"
+            ) { phase ->
+                when (phase) {
+                    GamePhase.PICK_STAT -> PickStatPhase(gameState, onStatSelected)
+                    GamePhase.ROUND_RESULT -> RoundResultPhase(gameState, onNextRound)
+                    GamePhase.GAME_OVER -> GameOverPhase(gameState, onBackToHome)
+                    else -> {}
+                }
             }
         }
     }
@@ -116,7 +135,8 @@ private fun ScoreBar(gameState: GameState, onBack: () -> Unit) {
                             bgBrush = Brush.horizontalGradient(
                                 listOf(CricketGreen.copy(alpha = 0.4f), CricketGreen.copy(alpha = 0.15f))
                             ),
-                            borderColor = CricketGreenLight.copy(alpha = 0.3f)
+                            borderColor = CricketGreenLight.copy(alpha = 0.3f),
+                            isLeading = gameState.playerScore > gameState.opponentScore
                         )
 
                         // Round indicator - center
@@ -143,7 +163,8 @@ private fun ScoreBar(gameState: GameState, onBack: () -> Unit) {
                             bgBrush = Brush.horizontalGradient(
                                 listOf(Color(0xFFC62828).copy(alpha = 0.15f), Color(0xFFC62828).copy(alpha = 0.4f))
                             ),
-                            borderColor = Color(0xFFC62828).copy(alpha = 0.3f)
+                            borderColor = Color(0xFFC62828).copy(alpha = 0.3f),
+                            isLeading = gameState.opponentScore > gameState.playerScore
                         )
 
                         Spacer(modifier = Modifier.width(48.dp))
@@ -189,8 +210,15 @@ private fun ScoreChip(
     score: Int,
     labelColor: Color,
     bgBrush: Brush,
-    borderColor: Color
+    borderColor: Color,
+    isLeading: Boolean = false
 ) {
+    val animatedScore by animateIntAsState(
+        targetValue = score,
+        animationSpec = tween(durationMillis = 400, easing = FastOutSlowInEasing),
+        label = "scoreAnim"
+    )
+
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = Color.Transparent,
@@ -211,11 +239,20 @@ private fun ScoreChip(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                "$score",
+                "$animatedScore",
                 fontSize = 22.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = Color.White
             )
+            if (isLeading) {
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    Icons.Default.Star,
+                    contentDescription = "Leading",
+                    tint = GoldAccent,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
         }
     }
 }
@@ -257,17 +294,33 @@ private fun PickStatPhase(gameState: GameState, onStatSelected: (StatCategory) -
                 color = Color.Transparent,
                 border = BorderStroke(
                     1.dp,
-                    accentColor.copy(alpha = if (isMyTurn) 0.5f else 0.2f)
+                    Brush.verticalGradient(
+                        listOf(
+                            accentColor.copy(alpha = if (isMyTurn) 0.6f else 0.3f),
+                            Color.White.copy(alpha = 0.08f),
+                            accentColor.copy(alpha = if (isMyTurn) 0.3f else 0.1f)
+                        )
+                    )
                 ),
                 modifier = if (isMyTurn) Modifier.scale(pulseScale) else Modifier
             ) {
                 Column(
                     modifier = Modifier
                         .background(
-                            if (isMyTurn) Brush.horizontalGradient(
-                                listOf(CricketGreen.copy(alpha = 0.25f), Color(0xFF0D1B2A).copy(alpha = 0.6f), CricketGreen.copy(alpha = 0.25f))
-                            ) else Brush.horizontalGradient(
-                                listOf(Color(0xFFC62828).copy(alpha = 0.12f), Color(0xFF0D1B2A).copy(alpha = 0.4f), Color(0xFFC62828).copy(alpha = 0.12f))
+                            if (isMyTurn) Brush.verticalGradient(
+                                listOf(
+                                    CricketGreen.copy(alpha = 0.25f),
+                                    Color(0xFF0D1B2A).copy(alpha = 0.5f),
+                                    Color.White.copy(alpha = 0.04f),
+                                    CricketGreen.copy(alpha = 0.15f)
+                                )
+                            ) else Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFFC62828).copy(alpha = 0.12f),
+                                    Color(0xFF0D1B2A).copy(alpha = 0.4f),
+                                    Color.White.copy(alpha = 0.03f),
+                                    Color(0xFFC62828).copy(alpha = 0.08f)
+                                )
                             ),
                             RoundedCornerShape(25.dp)
                         )
@@ -452,7 +505,16 @@ private fun RoundResultPhase(gameState: GameState, onNextRound: () -> Unit) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
                     color = Color.Transparent,
-                    border = BorderStroke(1.dp, resultColor.copy(alpha = 0.3f)),
+                    border = BorderStroke(
+                        1.dp,
+                        Brush.verticalGradient(
+                            listOf(
+                                resultColor.copy(alpha = 0.5f),
+                                Color.White.copy(alpha = 0.1f),
+                                resultColor.copy(alpha = 0.2f)
+                            )
+                        )
+                    ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -460,7 +522,9 @@ private fun RoundResultPhase(gameState: GameState, onNextRound: () -> Unit) {
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        resultColor.copy(alpha = 0.15f),
+                                        resultColor.copy(alpha = 0.18f),
+                                        Color(0xFF0D1B2A).copy(alpha = 0.6f),
+                                        Color.White.copy(alpha = 0.04f),
                                         Color(0xFF0D1B2A).copy(alpha = 0.8f)
                                     )
                                 ),
@@ -527,46 +591,81 @@ private fun RoundResultPhase(gameState: GameState, onNextRound: () -> Unit) {
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Both cards revealed
+        // Both cards revealed with staggered animation
+        var playerCardVisible by remember { mutableStateOf(false) }
+        var opponentCardVisible by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            playerCardVisible = true
+            kotlinx.coroutines.delay(300L)
+            opponentCardVisible = true
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+            AnimatedVisibility(
+                visible = playerCardVisible,
+                enter = fadeIn(animationSpec = tween(400)) + expandVertically(
+                    animationSpec = tween(400),
+                    expandFrom = Alignment.Top
+                ),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("YOU", fontSize = 10.sp, color = CricketGreenLight, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Spacer(modifier = Modifier.height(4.dp))
-                CricketCardView(
-                    card = playerCard,
-                    isRevealed = true,
-                    selectedStat = selectedStat,
-                    isWinningStat = gameState.roundResult == RoundResult.PLAYER_WIN,
-                    modifier = Modifier.width(160.dp)
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("YOU", fontSize = 10.sp, color = CricketGreenLight, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    CricketCardView(
+                        card = playerCard,
+                        isRevealed = true,
+                        selectedStat = selectedStat,
+                        isWinningStat = gameState.roundResult == RoundResult.PLAYER_WIN,
+                        modifier = Modifier.width(160.dp)
+                    )
+                }
             }
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+            AnimatedVisibility(
+                visible = opponentCardVisible,
+                enter = fadeIn(animationSpec = tween(400)) + expandVertically(
+                    animationSpec = tween(400),
+                    expandFrom = Alignment.Top
+                ),
                 modifier = Modifier.weight(1f)
             ) {
-                Text("CPU", fontSize = 10.sp, color = Color(0xFFEF9A9A), fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Spacer(modifier = Modifier.height(4.dp))
-                CricketCardView(
-                    card = opponentCard,
-                    isRevealed = true,
-                    selectedStat = selectedStat,
-                    isWinningStat = gameState.roundResult == RoundResult.OPPONENT_WIN,
-                    modifier = Modifier.width(160.dp)
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("CPU", fontSize = 10.sp, color = Color(0xFFEF9A9A), fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    CricketCardView(
+                        card = opponentCard,
+                        isRevealed = true,
+                        selectedStat = selectedStat,
+                        isWinningStat = gameState.roundResult == RoundResult.OPPONENT_WIN,
+                        modifier = Modifier.width(160.dp)
+                    )
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(28.dp))
 
         // Next round button with glow
-        Box(contentAlignment = Alignment.Center) {
+        val nextRoundInteractionSource = remember { MutableInteractionSource() }
+        val isNextRoundPressed by nextRoundInteractionSource.collectIsPressedAsState()
+        val nextRoundScale by animateFloatAsState(
+            targetValue = if (isNextRoundPressed) 0.96f else 1.0f,
+            animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+            label = "nextRoundScale"
+        )
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.graphicsLayer { scaleX = nextRoundScale; scaleY = nextRoundScale }
+        ) {
             Box(
                 modifier = Modifier
                     .width(200.dp)
@@ -577,6 +676,7 @@ private fun RoundResultPhase(gameState: GameState, onNextRound: () -> Unit) {
             )
             Button(
                 onClick = onNextRound,
+                interactionSource = nextRoundInteractionSource,
                 modifier = Modifier
                     .fillMaxWidth(0.7f)
                     .height(54.dp),
@@ -853,7 +953,18 @@ private fun GameOverPhase(gameState: GameState, onBackToHome: () -> Unit) {
                 visible = visible,
                 enter = fadeIn(tween(500, delayMillis = 900))
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                val backHomeInteractionSource = remember { MutableInteractionSource() }
+                val isBackHomePressed by backHomeInteractionSource.collectIsPressedAsState()
+                val backHomeScale by animateFloatAsState(
+                    targetValue = if (isBackHomePressed) 0.96f else 1.0f,
+                    animationSpec = spring(dampingRatio = 0.6f, stiffness = 500f),
+                    label = "backHomeScale"
+                )
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.graphicsLayer { scaleX = backHomeScale; scaleY = backHomeScale }
+                ) {
                     Box(
                         modifier = Modifier
                             .width(200.dp)
@@ -864,6 +975,7 @@ private fun GameOverPhase(gameState: GameState, onBackToHome: () -> Unit) {
                     )
                     Button(
                         onClick = onBackToHome,
+                        interactionSource = backHomeInteractionSource,
                         modifier = Modifier
                             .fillMaxWidth(0.7f)
                             .height(58.dp),
