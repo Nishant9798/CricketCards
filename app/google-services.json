@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "298790525801",
+    "firebase_url": "https://cricketcards-4b43a-default-rtdb.firebaseio.com",
+    "project_id": "cricketcards-4b43a",
+    "storage_bucket": "cricketcards-4b43a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:298790525801:android:e52f7880cb345fb6f03bf8",
+        "android_client_info": {
+          "package_name": "com.cricketcards"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDoUrqzvb8szQjptakfhJ17FhXxiENuY0Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

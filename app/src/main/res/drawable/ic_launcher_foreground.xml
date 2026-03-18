@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Green background circle -->
+    <path
+        android:fillColor="#1B5E20"
+        android:pathData="M54,54m-40,0a40,40 0,1 1,80 0a40,40 0,1 1,-80 0" />
+    <!-- Cricket bat shape -->
+    <path
+        android:fillColor="#FFD700"
+        android:pathData="M48,30 L52,30 L55,65 L58,68 L56,72 L44,72 L42,68 L45,65 Z" />
+    <!-- Cricket ball -->
+    <path
+        android:fillColor="#CC0000"
+        android:pathData="M65,35m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
+    <!-- Ball seam -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.8"
+        android:pathData="M62,32 Q65,35 68,32"
+        android:fillColor="#00000000" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.8"
+        android:pathData="M62,38 Q65,35 68,38"
+        android:fillColor="#00000000" />
+    <!-- Text "CC" -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M40,78 L42,75 L46,75 L48,78 L46,81 L42,81 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M52,78 L54,75 L58,75 L60,78 L58,81 L54,81 Z" />
+</vector>
