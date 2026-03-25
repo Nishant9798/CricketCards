@@ -43,7 +43,8 @@ class ClubManager(private val context: Context) {
 
     private val prefs = context.getSharedPreferences("club_prefs", Context.MODE_PRIVATE)
     private val database: DatabaseReference by lazy {
-        FirebaseDatabase.getInstance().reference.child("clubs")
+        FirebaseDatabase.getInstance("https://cricketcards-4b43a-default-rtdb.firebaseio.com")
+            .reference.child("clubs")
     }
 
     private val _uiState = MutableStateFlow(ClubUiState(
@@ -56,64 +57,78 @@ class ClubManager(private val context: Context) {
     fun createClub(name: String, description: String, playerName: String) {
         _uiState.value = _uiState.value.copy(isLoading = true, error = null)
 
-        val clubRef = database.push()
-        val clubId = clubRef.key ?: return
-        val playerId = getOrCreatePlayerId()
+        try {
+            val clubRef = database.push()
+            val clubId = clubRef.key ?: run {
+                _uiState.value = _uiState.value.copy(isLoading = false, error = "Failed to create club ID")
+                return
+            }
+            val playerId = getOrCreatePlayerId()
 
-        val club = mapOf(
-            "name" to name,
-            "description" to description,
-            "creatorId" to playerId,
-            "createdAt" to ServerValue.TIMESTAMP,
-            "members" to mapOf(
-                playerId to mapOf(
-                    "name" to playerName,
-                    "wins" to 0,
-                    "losses" to 0,
-                    "draws" to 0,
-                    "joinedAt" to ServerValue.TIMESTAMP
+            val club = mapOf(
+                "name" to name,
+                "description" to description,
+                "creatorId" to playerId,
+                "createdAt" to ServerValue.TIMESTAMP,
+                "members" to mapOf(
+                    playerId to mapOf(
+                        "name" to playerName,
+                        "wins" to 0,
+                        "losses" to 0,
+                        "draws" to 0,
+                        "joinedAt" to ServerValue.TIMESTAMP
+                    )
                 )
             )
-        )
 
-        clubRef.setValue(club).addOnSuccessListener {
-            prefs.edit().putString("club_id", clubId).apply()
-            _uiState.value = _uiState.value.copy(myClubId = clubId, isLoading = false)
-            listenToClub(clubId)
-        }.addOnFailureListener { e ->
-            _uiState.value = _uiState.value.copy(isLoading = false, error = e.message)
+            clubRef.setValue(club).addOnSuccessListener {
+                prefs.edit().putString("club_id", clubId).apply()
+                _uiState.value = _uiState.value.copy(myClubId = clubId, isLoading = false)
+                listenToClub(clubId)
+            }.addOnFailureListener { e ->
+                _uiState.value = _uiState.value.copy(isLoading = false, error = "Firebase error: ${e.message}")
+            }
+        } catch (e: Exception) {
+            _uiState.value = _uiState.value.copy(isLoading = false, error = "Connection error: ${e.message}")
         }
     }
 
     fun joinClub(clubId: String, playerName: String) {
         _uiState.value = _uiState.value.copy(isLoading = true, error = null)
-        val playerId = getOrCreatePlayerId()
 
-        val memberData = mapOf(
-            "name" to playerName,
-            "wins" to 0,
-            "losses" to 0,
-            "draws" to 0,
-            "joinedAt" to ServerValue.TIMESTAMP
-        )
+        try {
+            val playerId = getOrCreatePlayerId()
 
-        database.child(clubId).child("members").child(playerId)
-            .setValue(memberData)
-            .addOnSuccessListener {
-                prefs.edit().putString("club_id", clubId).apply()
-                _uiState.value = _uiState.value.copy(myClubId = clubId, isLoading = false)
-                listenToClub(clubId)
-            }
-            .addOnFailureListener { e ->
-                _uiState.value = _uiState.value.copy(isLoading = false, error = e.message)
-            }
+            val memberData = mapOf(
+                "name" to playerName,
+                "wins" to 0,
+                "losses" to 0,
+                "draws" to 0,
+                "joinedAt" to ServerValue.TIMESTAMP
+            )
+
+            database.child(clubId).child("members").child(playerId)
+                .setValue(memberData)
+                .addOnSuccessListener {
+                    prefs.edit().putString("club_id", clubId).apply()
+                    _uiState.value = _uiState.value.copy(myClubId = clubId, isLoading = false)
+                    listenToClub(clubId)
+                }
+                .addOnFailureListener { e ->
+                    _uiState.value = _uiState.value.copy(isLoading = false, error = "Firebase error: ${e.message}")
+                }
+        } catch (e: Exception) {
+            _uiState.value = _uiState.value.copy(isLoading = false, error = "Connection error: ${e.message}")
+        }
     }
 
     fun leaveClub() {
         val clubId = _uiState.value.myClubId ?: return
         val playerId = getOrCreatePlayerId()
 
-        database.child(clubId).child("members").child(playerId).removeValue()
+        try {
+            database.child(clubId).child("members").child(playerId).removeValue()
+        } catch (_: Exception) {}
         prefs.edit().remove("club_id").apply()
         stopListening()
         _uiState.value = ClubUiState()
@@ -121,18 +136,21 @@ class ClubManager(private val context: Context) {
 
     fun recordResult(result: String) {
         val clubId = _uiState.value.myClubId ?: return
-        val playerId = getOrCreatePlayerId()
-        val memberRef = database.child(clubId).child("members").child(playerId)
+        try {
+            val playerId = getOrCreatePlayerId()
+            val memberRef = database.child(clubId).child("members").child(playerId)
 
-        when (result) {
-            "WIN" -> memberRef.child("wins").setValue(ServerValue.increment(1))
-            "LOSS" -> memberRef.child("losses").setValue(ServerValue.increment(1))
-            "DRAW" -> memberRef.child("draws").setValue(ServerValue.increment(1))
-        }
+            when (result) {
+                "WIN" -> memberRef.child("wins").setValue(ServerValue.increment(1))
+                "LOSS" -> memberRef.child("losses").setValue(ServerValue.increment(1))
+                "DRAW" -> memberRef.child("draws").setValue(ServerValue.increment(1))
+            }
+        } catch (_: Exception) {}
     }
 
     fun listenToClub(clubId: String) {
         stopListening()
+        try {
         val ref = database.child(clubId)
 
         clubListener = object : ValueEventListener {
@@ -167,11 +185,16 @@ class ClubManager(private val context: Context) {
         }
 
         ref.addValueEventListener(clubListener!!)
+        } catch (e: Exception) {
+            _uiState.value = _uiState.value.copy(isLoading = false, error = "Firebase error: ${e.message}")
+        }
     }
 
     private fun stopListening() {
         val clubId = _uiState.value.myClubId ?: return
-        clubListener?.let { database.child(clubId).removeEventListener(it) }
+        try {
+            clubListener?.let { database.child(clubId).removeEventListener(it) }
+        } catch (_: Exception) {}
         clubListener = null
     }
 
