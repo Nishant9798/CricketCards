@@ -86,6 +86,12 @@ enum class GameFormat(val display: String) {
     IPL("IPL")
 }
 
+enum class Difficulty(val display: String) {
+    EASY("Easy"),
+    MEDIUM("Medium"),
+    HARD("Hard")
+}
+
 fun CricketCard.rarity(): CardRarity {
     return when {
         rating >= 95 -> CardRarity.LEGENDARY

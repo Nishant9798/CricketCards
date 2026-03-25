@@ -23,15 +23,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cricketcards.data.model.Difficulty
 import com.cricketcards.data.model.GameFormat
 import com.cricketcards.ui.theme.*
 
 @Composable
 fun HomeScreen(
-    onPlayGame: (GameFormat) -> Unit,
-    onMultiplayer: (GameFormat) -> Unit = {}
+    onPlayGame: (GameFormat, Difficulty) -> Unit,
+    onMultiplayer: (GameFormat) -> Unit = {},
+    onTournament: (GameFormat, Difficulty) -> Unit = { _, _ -> },
+    onSettings: () -> Unit = {},
+    onMatchHistory: () -> Unit = {},
+    onClub: () -> Unit = {}
 ) {
     var selectedFormat by remember { mutableStateOf(GameFormat.ODI) }
+    var selectedDifficulty by remember { mutableStateOf(Difficulty.MEDIUM) }
+
     // Animations
     val infiniteTransition = rememberInfiniteTransition(label = "home")
     val glowPulse by infiniteTransition.animateFloat(
@@ -104,7 +111,25 @@ fun HomeScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Spacer(modifier = Modifier.weight(0.8f))
+            // Top action bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row {
+                    IconButton(onClick = onMatchHistory) {
+                        Icon(Icons.Default.History, "Match History", tint = Color(0xFF607D8B))
+                    }
+                    IconButton(onClick = onClub) {
+                        Icon(Icons.Default.Groups, "Clubs", tint = Color(0xFF607D8B))
+                    }
+                }
+                IconButton(onClick = onSettings) {
+                    Icon(Icons.Default.Settings, "Settings", tint = Color(0xFF607D8B))
+                }
+            }
+
+            Spacer(modifier = Modifier.weight(0.4f))
 
             // Glowing icon container
             Box(contentAlignment = Alignment.Center) {
@@ -149,7 +174,7 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(24.dp))
 
             // Title
             Text(
@@ -181,7 +206,7 @@ fun HomeScreen(
                     )
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             Text(
                 "TOP TRUMPS STYLE CRICKET GAME",
@@ -191,7 +216,7 @@ fun HomeScreen(
                 letterSpacing = 3.sp
             )
 
-            Spacer(modifier = Modifier.weight(0.4f))
+            Spacer(modifier = Modifier.weight(0.3f))
 
             // --- Format Selector ---
             Text(
@@ -200,7 +225,7 @@ fun HomeScreen(
                 color = Color(0xFF5C7A8A),
                 letterSpacing = 3.sp
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(0.82f),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -250,13 +275,79 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // --- Difficulty Selector ---
+            Text(
+                "DIFFICULTY",
+                fontSize = 10.sp,
+                color = Color(0xFF5C7A8A),
+                letterSpacing = 3.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(0.82f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Difficulty.entries.forEach { difficulty ->
+                    val isSelected = selectedDifficulty == difficulty
+                    val (bgColor, borderColor, icon) = when (difficulty) {
+                        Difficulty.EASY -> Triple(
+                            if (isSelected) Color(0xFF2E7D32) else Color(0xFF0E1A2B).copy(alpha = 0.6f),
+                            if (isSelected) Color(0xFF66BB6A).copy(alpha = 0.6f) else Color(0xFF37474F).copy(alpha = 0.4f),
+                            Icons.Default.SentimentSatisfied
+                        )
+                        Difficulty.MEDIUM -> Triple(
+                            if (isSelected) Color(0xFFE65100) else Color(0xFF0E1A2B).copy(alpha = 0.6f),
+                            if (isSelected) Color(0xFFFF9800).copy(alpha = 0.6f) else Color(0xFF37474F).copy(alpha = 0.4f),
+                            Icons.Default.SentimentNeutral
+                        )
+                        Difficulty.HARD -> Triple(
+                            if (isSelected) Color(0xFFC62828) else Color(0xFF0E1A2B).copy(alpha = 0.6f),
+                            if (isSelected) Color(0xFFEF5350).copy(alpha = 0.6f) else Color(0xFF37474F).copy(alpha = 0.4f),
+                            Icons.Default.SentimentVeryDissatisfied
+                        )
+                    }
+
+                    Surface(
+                        onClick = { selectedDifficulty = difficulty },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        color = bgColor,
+                        border = BorderStroke(1.dp, borderColor)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = if (isSelected) Color.White else Color(0xFF78909C)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    difficulty.display.uppercase(),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (isSelected) Color.White else Color(0xFF78909C),
+                                    letterSpacing = 1.sp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
 
             // --- Buttons Section ---
 
             // Play Game - gradient filled button
             Button(
-                onClick = { onPlayGame(selectedFormat) },
+                onClick = { onPlayGame(selectedFormat, selectedDifficulty) },
                 modifier = Modifier
                     .fillMaxWidth(0.82f)
                     .height(62.dp),
@@ -295,7 +386,50 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Tournament Mode - amber/gold themed button
+            Button(
+                onClick = { onTournament(selectedFormat, selectedDifficulty) },
+                modifier = Modifier
+                    .fillMaxWidth(0.82f)
+                    .height(62.dp),
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                contentPadding = PaddingValues(0.dp),
+                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFFB8860B), Color(0xFFDAA520), Color(0xFFB8860B))
+                            ),
+                            RoundedCornerShape(18.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.EmojiEvents,
+                            contentDescription = null,
+                            modifier = Modifier.size(26.dp),
+                            tint = Color.White
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            "TOURNAMENT",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            letterSpacing = 2.sp
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             // Multiplayer - glass outline button
             OutlinedButton(
@@ -329,7 +463,7 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.weight(0.4f))
+            Spacer(modifier = Modifier.weight(0.3f))
 
             // How to play - glass card
             Surface(
@@ -364,7 +498,7 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
         }
     }
 }

@@ -86,7 +86,13 @@ data class MultiplayerUiState(
     val rerollsLeft: Int = 3,
     // Status
     val error: String? = null,
-    val isConnecting: Boolean = false
+    val isConnecting: Boolean = false,
+    // Emotes
+    val recentEmotes: List<EmoteMessage> = emptyList(),
+    // Ready state
+    val readyPlayers: Set<String> = emptySet(),
+    // Spectator mode
+    val isSpectator: Boolean = false
 )
 
 enum class MPScreen {
@@ -94,3 +100,23 @@ enum class MPScreen {
     GAME,
     GAME_OVER
 }
+
+// --- Emotes ---
+
+enum class GameEmote(val emoji: String, val label: String) {
+    NICE("👏", "Nice!"),
+    GG("🤝", "GG"),
+    SIX("🏏", "Six!"),
+    WICKET("🎯", "Wicket!"),
+    FIRE("🔥", "Fire!"),
+    LAUGH("😂", "Haha"),
+    CRY("😢", "Sad"),
+    TROPHY("🏆", "Champ!")
+}
+
+data class EmoteMessage(
+    val playerId: String,
+    val playerName: String,
+    val emote: GameEmote,
+    val timestamp: Long = System.currentTimeMillis()
+)

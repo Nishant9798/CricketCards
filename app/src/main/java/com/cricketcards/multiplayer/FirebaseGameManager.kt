@@ -694,6 +694,16 @@ class FirebaseGameManager(
         _uiState.value = MultiplayerUiState()
     }
 
+    fun sendEmote(emote: GameEmote) {
+        val roomRef = roomRef ?: return
+        val emoteData = mapOf(
+            "playerId" to myPlayerId,
+            "emote" to emote.name,
+            "timestamp" to System.currentTimeMillis()
+        )
+        roomRef.child("emotes").push().setValue(emoteData)
+    }
+
     fun cleanup() {
         leaveGame()
     }

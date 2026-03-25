@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -109,11 +110,17 @@ fun CricketCardView(
                     CardBack(rarityColor, compact)
                 }
             } else {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    CardHeader(card, rarityColor, rarity, compact)
-                    PlayerImage(card, compact)
-                    PlayerInfo(card, compact)
-                    StatsGrid(card, selectedStat, isWinningStat, onStatClick, compact)
+                Box {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        CardHeader(card, rarityColor, rarity, compact)
+                        PlayerImage(card, compact)
+                        PlayerInfo(card, compact)
+                        StatsGrid(card, selectedStat, isWinningStat, onStatClick, compact)
+                    }
+                    // Holographic shimmer overlay for Diamond and Legendary cards
+                    if (rarity == CardRarity.DIAMOND || rarity == CardRarity.LEGENDARY) {
+                        HolographicOverlay(shimmerOffset, rarityColor, compact)
+                    }
                 }
             }
         }
@@ -365,22 +372,8 @@ private fun PlayerImage(card: CricketCard, compact: Boolean = false) {
             ),
         contentAlignment = Alignment.Center
     ) {
-        var imageLoadFailed by remember { mutableStateOf(false) }
-
-        if (!imageLoadFailed && card.imageUrl.isNotEmpty()) {
-            AsyncImage(
-                model = card.imageUrl,
-                contentDescription = card.name,
-                modifier = Modifier
-                    .size(imageSize)
-                    .clip(CircleShape)
-                    .border(borderWidth, rarityColor.copy(alpha = 0.5f), CircleShape),
-                contentScale = ContentScale.Crop,
-                onError = { imageLoadFailed = true }
-            )
-        }
-
-        if (imageLoadFailed || card.imageUrl.isEmpty()) {
+        // Show player initials + role icon
+        if (true) {
             // Fallback: player initials + role icon
             Box(
                 modifier = Modifier
@@ -646,6 +639,31 @@ private fun StatsGrid(
             }
         }
     }
+}
+
+@Composable
+private fun HolographicOverlay(shimmerOffset: Float, rarityColor: Color, compact: Boolean) {
+    // Rainbow holographic shimmer that sweeps across the card
+    val holoColors = listOf(
+        Color.Cyan.copy(alpha = 0.06f),
+        Color.Magenta.copy(alpha = 0.08f),
+        Color.Yellow.copy(alpha = 0.06f),
+        Color.Green.copy(alpha = 0.05f),
+        Color.Cyan.copy(alpha = 0.06f),
+        Color.Transparent
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = holoColors,
+                    start = Offset(shimmerOffset - 200f, shimmerOffset - 400f),
+                    end = Offset(shimmerOffset + 300f, shimmerOffset)
+                )
+            )
+    )
 }
 
 private fun formatStat(value: Int): String = value.toString()

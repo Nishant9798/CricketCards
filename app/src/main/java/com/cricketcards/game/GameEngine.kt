@@ -15,11 +15,14 @@ data class GameState(
     val totalRounds: Int = 5,
     val isPlayerTurn: Boolean = true,
     val phase: GamePhase = GamePhase.NOT_STARTED,
-    val showOpponentCard: Boolean = false
+    val showOpponentCard: Boolean = false,
+    val difficulty: Difficulty = Difficulty.MEDIUM,
+    val tossWonByPlayer: Boolean = true
 )
 
 enum class GamePhase {
     NOT_STARTED,
+    TOSS,            // Coin toss to decide who picks first
     PICK_STAT,       // Player picks a stat to compare
     REVEAL,          // Both cards revealed, compare
     ROUND_RESULT,    // Show who won the round
@@ -32,19 +35,36 @@ enum class RoundResult {
 
 class GameEngine {
 
-    fun initGame(allCards: List<CricketCard>, rounds: Int = 5): GameState {
+    fun initGame(allCards: List<CricketCard>, rounds: Int = 5, difficulty: Difficulty = Difficulty.MEDIUM): GameState {
         val shuffled = allCards.shuffled()
         val half = shuffled.size / 2
         val playerCards = shuffled.take(half).toMutableList()
         val opponentCards = shuffled.drop(half).take(half).toMutableList()
 
+        // On EASY, give player better cards by sorting decks
+        val finalPlayerCards = when (difficulty) {
+            Difficulty.EASY -> playerCards.sortedByDescending { it.rating }
+            Difficulty.HARD -> playerCards.sortedBy { it.rating }
+            else -> playerCards
+        }
+        val finalOpponentCards = when (difficulty) {
+            Difficulty.EASY -> opponentCards.sortedBy { it.rating }
+            Difficulty.HARD -> opponentCards.sortedByDescending { it.rating }
+            else -> opponentCards
+        }
+
+        val tossResult = Math.random() < 0.5 // 50/50 coin flip
+
         return GameState(
-            playerDeck = playerCards,
-            opponentDeck = opponentCards,
-            currentPlayerCard = playerCards.firstOrNull(),
-            currentOpponentCard = opponentCards.firstOrNull(),
+            playerDeck = finalPlayerCards,
+            opponentDeck = finalOpponentCards,
+            currentPlayerCard = finalPlayerCards.firstOrNull(),
+            currentOpponentCard = finalOpponentCards.firstOrNull(),
             totalRounds = rounds.coerceAtMost(half),
-            phase = GamePhase.PICK_STAT
+            phase = GamePhase.TOSS,
+            difficulty = difficulty,
+            isPlayerTurn = tossResult,
+            tossWonByPlayer = tossResult
         )
     }
 
@@ -120,18 +140,41 @@ class GameEngine {
         )
     }
 
-    /** Let the AI opponent pick a stat (picks the stat where they have the best advantage) */
+    /** Let the AI opponent pick a stat based on difficulty level */
     fun aiPickStat(state: GameState): StatCategory {
         val opponentCard = state.currentOpponentCard ?: return StatCategory.RUNS
+        val playerCard = state.currentPlayerCard
         val stats = StatCategory.entries
 
-        return stats.maxByOrNull { stat ->
-            val value = opponentCard.getStatValue(stat)
-            if (stat.lowerIsBetter()) {
-                if (value == 0.0) -1000.0 else -value // lower is better
-            } else {
-                value
+        return when (state.difficulty) {
+            // EASY: picks a random stat (sometimes picks bad ones)
+            Difficulty.EASY -> stats.random()
+
+            // MEDIUM: picks the stat where opponent card is strongest (doesn't look at player card)
+            Difficulty.MEDIUM -> stats.maxByOrNull { stat ->
+                val value = opponentCard.getStatValue(stat)
+                if (stat.lowerIsBetter()) {
+                    if (value == 0.0) -1000.0 else -value
+                } else {
+                    value
+                }
+            } ?: StatCategory.RUNS
+
+            // HARD: picks the stat where AI has maximum advantage over player card
+            Difficulty.HARD -> {
+                if (playerCard == null) return stats.random()
+                stats.maxByOrNull { stat ->
+                    val opponentValue = opponentCard.getStatValue(stat)
+                    val playerValue = playerCard.getStatValue(stat)
+                    if (stat.lowerIsBetter()) {
+                        if (opponentValue == 0.0) -1000.0
+                        else if (playerValue == 0.0) 1000.0
+                        else playerValue - opponentValue // bigger diff = better for AI
+                    } else {
+                        opponentValue - playerValue
+                    }
+                } ?: StatCategory.RUNS
             }
-        } ?: StatCategory.RUNS
+        }
     }
 }

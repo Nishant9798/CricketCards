@@ -385,6 +385,51 @@ class MultiplayerViewModel(application: Application) : AndroidViewModel(applicat
         return "127.0.0.1"
     }
 
+    // --- Emotes ---
+
+    fun sendEmote(emote: GameEmote) {
+        val state = _uiState.value
+        val message = EmoteMessage(
+            playerId = state.myPlayerId,
+            playerName = state.myName,
+            emote = emote
+        )
+        val current = state.recentEmotes.toMutableList()
+        current.add(0, message)
+        if (current.size > 10) current.removeLast()
+        _uiState.value = state.copy(recentEmotes = current)
+
+        // In online mode, broadcast via Firebase
+        if (_mode.value == MultiplayerMode.ONLINE) {
+            firebaseManager?.sendEmote(emote)
+        }
+    }
+
+    // --- Ready State ---
+
+    fun toggleReady() {
+        val state = _uiState.value
+        val readySet = state.readyPlayers.toMutableSet()
+        if (state.myPlayerId in readySet) {
+            readySet.remove(state.myPlayerId)
+        } else {
+            readySet.add(state.myPlayerId)
+        }
+        _uiState.value = state.copy(readyPlayers = readySet)
+    }
+
+    // --- Spectator Mode ---
+
+    fun joinAsSpectator(code: String) {
+        _uiState.value = _uiState.value.copy(isSpectator = true)
+        joinRoom(code, "Spectator")
+    }
+
+    fun joinAsSpectatorOnline(code: String) {
+        _uiState.value = _uiState.value.copy(isSpectator = true)
+        joinRoomOnline(code, "Spectator")
+    }
+
     // --- Cleanup ---
 
     fun leaveGame() {

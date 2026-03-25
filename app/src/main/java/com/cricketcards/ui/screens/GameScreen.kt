@@ -29,15 +29,24 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import com.cricketcards.data.model.StatCategory
 import com.cricketcards.data.model.getStatValue
 import com.cricketcards.game.GamePhase
 import com.cricketcards.game.GameState
 import com.cricketcards.game.RoundResult
+import com.cricketcards.data.model.lowerIsBetter
 import com.cricketcards.ui.components.ConfettiEffect
 import com.cricketcards.ui.components.CricketCardView
 import com.cricketcards.ui.components.DefeatEffect
+import com.cricketcards.ui.components.EmberEffect
+import com.cricketcards.ui.components.SparkEffect
+import com.cricketcards.ui.components.StatComparisonBar
+import com.cricketcards.ui.components.TossAnimation
+import com.cricketcards.ui.components.FireworksEffect
 import com.cricketcards.ui.sound.rememberGameSoundPlayer
+import com.cricketcards.data.SettingsManager
+import com.cricketcards.ui.isLandscape
 import com.cricketcards.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -47,7 +56,9 @@ fun GameScreen(
     gameState: GameState,
     onStatSelected: (StatCategory) -> Unit,
     onNextRound: () -> Unit,
-    onBackToHome: () -> Unit
+    onBackToHome: () -> Unit,
+    onRematch: (() -> Unit)? = null,
+    onTossComplete: (() -> Unit)? = null
 ) {
     Box(
         modifier = Modifier
@@ -86,9 +97,15 @@ fun GameScreen(
                 label = "phaseTransition"
             ) { phase ->
                 when (phase) {
+                    GamePhase.TOSS -> {
+                        TossAnimation(
+                            playerWonToss = gameState.tossWonByPlayer,
+                            onTossComplete = { onTossComplete?.invoke() }
+                        )
+                    }
                     GamePhase.PICK_STAT -> PickStatPhase(gameState, onStatSelected)
                     GamePhase.ROUND_RESULT -> RoundResultPhase(gameState, onNextRound)
-                    GamePhase.GAME_OVER -> GameOverPhase(gameState, onBackToHome)
+                    GamePhase.GAME_OVER -> GameOverPhase(gameState, onBackToHome, onRematch)
                     else -> {}
                 }
             }
@@ -259,6 +276,49 @@ private fun ScoreChip(
 
 @Composable
 private fun PickStatPhase(gameState: GameState, onStatSelected: (StatCategory) -> Unit) {
+    val context = LocalContext.current
+    val settings = remember { SettingsManager.getInstance(context) }
+    val confirmEnabled by settings.confirmStatPick.collectAsState()
+    var pendingStat by remember { mutableStateOf<StatCategory?>(null) }
+
+    // Confirm dialog
+    if (pendingStat != null && confirmEnabled) {
+        AlertDialog(
+            onDismissRequest = { pendingStat = null },
+            title = { Text("Confirm Stat Pick", color = Color.White) },
+            text = {
+                Text(
+                    "Pick ${pendingStat!!.display}?",
+                    color = Color(0xFF90A4AE),
+                    fontSize = 16.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onStatSelected(pendingStat!!)
+                    pendingStat = null
+                }) {
+                    Text("CONFIRM", color = GoldAccent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingStat = null }) {
+                    Text("CANCEL", color = Color(0xFF78909C))
+                }
+            },
+            containerColor = Color(0xFF0E1A2B),
+            shape = RoundedCornerShape(16.dp)
+        )
+    }
+
+    val wrappedOnStatSelected: (StatCategory) -> Unit = { stat ->
+        if (confirmEnabled) {
+            pendingStat = stat
+        } else {
+            onStatSelected(stat)
+        }
+    }
+
     val infiniteTransition = rememberInfiniteTransition(label = "pick")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 1f, targetValue = 1.04f,
@@ -345,113 +405,163 @@ private fun PickStatPhase(gameState: GameState, onStatSelected: (StatCategory) -
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Your card label
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .width(24.dp)
-                    .height(1.dp)
-                    .background(
-                        Brush.horizontalGradient(listOf(Color.Transparent, CricketGreenLight.copy(alpha = 0.5f)))
-                    )
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                "YOUR CARD",
-                fontSize = 11.sp,
-                color = CricketGreenLight,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 3.sp
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .width(24.dp)
-                    .height(1.dp)
-                    .background(
-                        Brush.horizontalGradient(listOf(CricketGreenLight.copy(alpha = 0.5f), Color.Transparent))
-                    )
-            )
+        // Card entry animation
+        var cardEntryVisible by remember(gameState.roundNumber) { mutableStateOf(false) }
+        LaunchedEffect(gameState.roundNumber) {
+            cardEntryVisible = false
+            kotlinx.coroutines.delay(100)
+            cardEntryVisible = true
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        val landscape = isLandscape()
 
-        gameState.currentPlayerCard?.let { card ->
-            CricketCardView(
-                card = card,
-                isRevealed = true,
-                onStatClick = if (gameState.isPlayerTurn) onStatSelected else null
-            )
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // VS badge
-        Box(contentAlignment = Alignment.Center) {
-            Box(
-                modifier = Modifier
-                    .width(120.dp)
-                    .height(1.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color.Transparent, Color(0xFF37474F), Color.Transparent)
-                        )
-                    )
-            )
-            Surface(
-                shape = CircleShape,
-                color = Color(0xFF162544),
-                border = BorderStroke(1.dp, Color(0xFF2A3A4A))
+        if (landscape) {
+            // === LANDSCAPE: Cards side-by-side ===
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.Top
             ) {
-                Text(
-                    "VS",
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF78909C),
-                    letterSpacing = 2.sp
-                )
+                // Player card
+                AnimatedVisibility(
+                    visible = cardEntryVisible,
+                    enter = slideInHorizontally(
+                        initialOffsetX = { -it },
+                        animationSpec = tween(500, easing = FastOutSlowInEasing)
+                    ) + fadeIn(tween(400)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("YOUR CARD", fontSize = 10.sp, color = CricketGreenLight,
+                            fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        gameState.currentPlayerCard?.let { card ->
+                            CricketCardView(
+                                card = card,
+                                isRevealed = true,
+                                onStatClick = if (gameState.isPlayerTurn) wrappedOnStatSelected else null,
+                                modifier = Modifier.width(220.dp)
+                            )
+                        }
+                    }
+                }
+
+                // VS badge
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(top = 80.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF162544),
+                        border = BorderStroke(1.dp, Color(0xFF2A3A4A))
+                    ) {
+                        Text("VS", modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF78909C), letterSpacing = 2.sp)
+                    }
+                }
+
+                // Opponent card
+                AnimatedVisibility(
+                    visible = cardEntryVisible,
+                    enter = slideInHorizontally(
+                        initialOffsetX = { it },
+                        animationSpec = tween(500, delayMillis = 150, easing = FastOutSlowInEasing)
+                    ) + fadeIn(tween(400, delayMillis = 150)),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("OPPONENT", fontSize = 10.sp, color = Color(0xFFEF9A9A),
+                            fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        gameState.currentOpponentCard?.let { card ->
+                            CricketCardView(
+                                card = card,
+                                isRevealed = false,
+                                modifier = Modifier.width(220.dp)
+                            )
+                        }
+                    }
+                }
             }
-        }
+        } else {
+            // === PORTRAIT: Cards top-bottom (original layout) ===
 
-        Spacer(modifier = Modifier.height(16.dp))
+            // Your card label
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.width(24.dp).height(1.dp).background(
+                    Brush.horizontalGradient(listOf(Color.Transparent, CricketGreenLight.copy(alpha = 0.5f)))))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("YOUR CARD", fontSize = 11.sp, color = CricketGreenLight,
+                    fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(modifier = Modifier.width(24.dp).height(1.dp).background(
+                    Brush.horizontalGradient(listOf(CricketGreenLight.copy(alpha = 0.5f), Color.Transparent))))
+            }
 
-        // Opponent card label
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .width(24.dp)
-                    .height(1.dp)
-                    .background(
-                        Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFEF9A9A).copy(alpha = 0.4f)))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            AnimatedVisibility(
+                visible = cardEntryVisible,
+                enter = slideInHorizontally(
+                    initialOffsetX = { -it },
+                    animationSpec = tween(500, easing = FastOutSlowInEasing)
+                ) + fadeIn(tween(400))
+            ) {
+                gameState.currentPlayerCard?.let { card ->
+                    CricketCardView(
+                        card = card,
+                        isRevealed = true,
+                        onStatClick = if (gameState.isPlayerTurn) wrappedOnStatSelected else null
                     )
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                "OPPONENT",
-                fontSize = 11.sp,
-                color = Color(0xFFEF9A9A),
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 3.sp
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .width(24.dp)
-                    .height(1.dp)
-                    .background(
-                        Brush.horizontalGradient(listOf(Color(0xFFEF9A9A).copy(alpha = 0.4f), Color.Transparent))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // VS badge
+            Box(contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.width(120.dp).height(1.dp).background(
+                    Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFF37474F), Color.Transparent))))
+                Surface(shape = CircleShape, color = Color(0xFF162544),
+                    border = BorderStroke(1.dp, Color(0xFF2A3A4A))) {
+                    Text("VS", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF78909C), letterSpacing = 2.sp)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Opponent card label
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.width(24.dp).height(1.dp).background(
+                    Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFEF9A9A).copy(alpha = 0.4f)))))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("OPPONENT", fontSize = 11.sp, color = Color(0xFFEF9A9A),
+                    fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(modifier = Modifier.width(24.dp).height(1.dp).background(
+                    Brush.horizontalGradient(listOf(Color(0xFFEF9A9A).copy(alpha = 0.4f), Color.Transparent))))
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            AnimatedVisibility(
+                visible = cardEntryVisible,
+                enter = slideInHorizontally(
+                    initialOffsetX = { it },
+                    animationSpec = tween(500, delayMillis = 150, easing = FastOutSlowInEasing)
+                ) + fadeIn(tween(400, delayMillis = 150))
+            ) {
+                gameState.currentOpponentCard?.let { card ->
+                    CricketCardView(
+                        card = card,
+                        isRevealed = false
                     )
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        gameState.currentOpponentCard?.let { card ->
-            CricketCardView(
-                card = card,
-                isRevealed = false
-            )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -589,7 +699,27 @@ private fun RoundResultPhase(gameState: GameState, onNextRound: () -> Unit) {
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        // Particle effects
+        Box(modifier = Modifier.fillMaxWidth().height(60.dp)) {
+            when (gameState.roundResult) {
+                RoundResult.PLAYER_WIN -> SparkEffect(color = GoldAccent)
+                RoundResult.OPPONENT_WIN -> EmberEffect()
+                else -> {}
+            }
+        }
+
+        // Stat comparison bar
+        StatComparisonBar(
+            statName = selectedStat.display,
+            playerValue = playerValue,
+            opponentValue = opponentValue,
+            lowerIsBetter = selectedStat.lowerIsBetter(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         // Both cards revealed with staggered animation
         var playerCardVisible by remember { mutableStateOf(false) }
@@ -741,7 +871,7 @@ private fun StatCompareChip(label: String, value: Double, isWinner: Boolean) {
 }
 
 @Composable
-private fun GameOverPhase(gameState: GameState, onBackToHome: () -> Unit) {
+private fun GameOverPhase(gameState: GameState, onBackToHome: () -> Unit, onRematch: (() -> Unit)? = null) {
     val isWinner = gameState.playerScore > gameState.opponentScore
     val isDraw = gameState.playerScore == gameState.opponentScore
     val isLoser = !isWinner && !isDraw
@@ -796,15 +926,17 @@ private fun GameOverPhase(gameState: GameState, onBackToHome: () -> Unit) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(modifier = Modifier.fillMaxWidth()) {
         // Visual effects layer
-        if (isWinner) ConfettiEffect()
+        if (isWinner) {
+            ConfettiEffect()
+            FireworksEffect()
+        }
         if (isLoser) DefeatEffect()
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
@@ -946,7 +1078,94 @@ private fun GameOverPhase(gameState: GameState, onBackToHome: () -> Unit) {
                 }
             }
 
-            Spacer(modifier = Modifier.height(44.dp))
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // Match stats highlight
+            AnimatedVisibility(
+                visible = visible,
+                enter = fadeIn(tween(500, delayMillis = 750)) + slideInVertically(
+                    initialOffsetY = { 60 },
+                    animationSpec = tween(400, delayMillis = 750)
+                )
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF0E1A2B).copy(alpha = 0.5f),
+                    border = BorderStroke(1.dp, Color(0xFF2A3A4A).copy(alpha = 0.4f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp)
+                    ) {
+                        MatchStatItem(
+                            label = "ROUNDS",
+                            value = "${gameState.totalRounds}",
+                            color = Color(0xFF90A4AE)
+                        )
+                        MatchStatItem(
+                            label = "WIN RATE",
+                            value = "${if (gameState.totalRounds > 0) (gameState.playerScore * 100 / gameState.totalRounds) else 0}%",
+                            color = CricketGreenLight
+                        )
+                        MatchStatItem(
+                            label = "MARGIN",
+                            value = "${kotlin.math.abs(gameState.playerScore - gameState.opponentScore)}",
+                            color = GoldAccent
+                        )
+                        MatchStatItem(
+                            label = "DIFFICULTY",
+                            value = gameState.difficulty.display.uppercase(),
+                            color = when (gameState.difficulty) {
+                                com.cricketcards.data.model.Difficulty.EASY -> Color(0xFF66BB6A)
+                                com.cricketcards.data.model.Difficulty.MEDIUM -> Color(0xFFFF9800)
+                                com.cricketcards.data.model.Difficulty.HARD -> Color(0xFFEF5350)
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            // Rematch button
+            if (onRematch != null) {
+                AnimatedVisibility(
+                    visible = visible,
+                    enter = fadeIn(tween(500, delayMillis = 800))
+                ) {
+                    OutlinedButton(
+                        onClick = onRematch,
+                        modifier = Modifier
+                            .fillMaxWidth(0.7f)
+                            .height(54.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color(0xFF0D1B2A).copy(alpha = 0.4f),
+                            contentColor = GoldAccent
+                        ),
+                        border = BorderStroke(
+                            1.5.dp,
+                            Brush.horizontalGradient(
+                                listOf(
+                                    GoldAccent.copy(alpha = 0.3f),
+                                    GoldAccent.copy(alpha = 0.8f),
+                                    GoldAccent.copy(alpha = 0.3f)
+                                )
+                            )
+                        )
+                    ) {
+                        Icon(Icons.Default.Refresh, null, modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            "REMATCH",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
 
             // Button - animated entry
             AnimatedVisibility(
@@ -1015,5 +1234,23 @@ private fun GameOverPhase(gameState: GameState, onBackToHome: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MatchStatItem(label: String, value: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = color
+        )
+        Text(
+            label,
+            fontSize = 8.sp,
+            color = Color(0xFF546E7A),
+            letterSpacing = 1.sp
+        )
     }
 }
