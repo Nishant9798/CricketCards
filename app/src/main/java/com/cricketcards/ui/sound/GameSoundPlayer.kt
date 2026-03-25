@@ -5,11 +5,14 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import com.cricketcards.data.SettingsManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
-import kotlin.math.min
 import kotlin.math.sin
 
 class GameSoundPlayer {
@@ -18,19 +21,20 @@ class GameSoundPlayer {
     private var victoryTrack: AudioTrack? = null
     private var defeatTrack: AudioTrack? = null
 
-    suspend fun playVictorySound() = withContext(Dispatchers.Default) {
+    /** @param volume 0.0f to 1.0f */
+    suspend fun playVictorySound(volume: Float = 0.8f) = withContext(Dispatchers.Default) {
         try {
             victoryTrack?.release()
-            // Ascending major chord arpeggio: C5 → E5 → G5 → C6
+            val vol = (volume * 0.6).coerceIn(0.0, 1.0)
             val frequencies = listOf(523.25, 659.25, 783.99, 1046.50)
-            val noteDuration = 0.22 // seconds per note
+            val noteDuration = 0.22
             val totalSamples = (frequencies.size * noteDuration * sampleRate).toInt()
             val buffer = ShortArray(totalSamples)
 
             for ((i, freq) in frequencies.withIndex()) {
                 val startSample = (i * noteDuration * sampleRate).toInt()
                 val numSamples = (noteDuration * sampleRate).toInt()
-                generateNote(buffer, startSample, numSamples, freq, 0.6)
+                generateNote(buffer, startSample, numSamples, freq, vol)
             }
 
             val track = createTrack(buffer)
@@ -39,10 +43,11 @@ class GameSoundPlayer {
         } catch (_: Exception) {}
     }
 
-    suspend fun playDefeatSound() = withContext(Dispatchers.Default) {
+    /** @param volume 0.0f to 1.0f */
+    suspend fun playDefeatSound(volume: Float = 0.8f) = withContext(Dispatchers.Default) {
         try {
             defeatTrack?.release()
-            // Descending minor: E4 → Eb4 → D4 (sad "wah wah wah")
+            val vol = (volume * 0.5).coerceIn(0.0, 1.0)
             val frequencies = listOf(329.63, 311.13, 293.66)
             val noteDuration = 0.35
             val totalSamples = (frequencies.size * noteDuration * sampleRate).toInt()
@@ -51,7 +56,7 @@ class GameSoundPlayer {
             for ((i, freq) in frequencies.withIndex()) {
                 val startSample = (i * noteDuration * sampleRate).toInt()
                 val numSamples = (noteDuration * sampleRate).toInt()
-                generateNote(buffer, startSample, numSamples, freq, 0.5)
+                generateNote(buffer, startSample, numSamples, freq, vol)
             }
 
             val track = createTrack(buffer)
@@ -61,8 +66,8 @@ class GameSoundPlayer {
     }
 
     private fun generateNote(buffer: ShortArray, startSample: Int, numSamples: Int, freq: Double, volume: Double) {
-        val attackSamples = (0.01 * sampleRate).toInt() // 10ms attack
-        val decaySamples = (0.08 * sampleRate).toInt() // 80ms decay at end
+        val attackSamples = (0.01 * sampleRate).toInt()
+        val decaySamples = (0.08 * sampleRate).toInt()
 
         for (i in 0 until numSamples) {
             val idx = startSample + i
@@ -71,7 +76,6 @@ class GameSoundPlayer {
             val t = i.toDouble() / sampleRate
             val wave = sin(2.0 * PI * freq * t)
 
-            // Envelope
             val envelope = when {
                 i < attackSamples -> i.toDouble() / attackSamples
                 i > numSamples - decaySamples -> (numSamples - i).toDouble() / decaySamples
@@ -84,7 +88,7 @@ class GameSoundPlayer {
     }
 
     private fun createTrack(buffer: ShortArray): AudioTrack {
-        val bufferSize = buffer.size * 2 // 2 bytes per short
+        val bufferSize = buffer.size * 2
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()

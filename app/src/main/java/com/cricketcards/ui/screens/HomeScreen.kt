@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.cricketcards.data.model.Difficulty
 import com.cricketcards.data.model.GameFormat
 import com.cricketcards.ui.theme.*
+import com.cricketcards.ui.theme.appBackgroundBrush
 
 @Composable
 fun HomeScreen(
@@ -65,16 +66,7 @@ fun HomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF030B0F),
-                        Color(0xFF071A12),
-                        Color(0xFF0A1628),
-                        Color(0xFF06101C)
-                    )
-                )
-            )
+            .background(appBackgroundBrush())
     ) {
         // Floating ambient orbs (background decoration)
         Box(

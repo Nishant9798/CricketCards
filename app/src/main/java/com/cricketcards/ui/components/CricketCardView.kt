@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.cricketcards.data.model.*
+import com.cricketcards.ui.rememberHapticHelper
 import com.cricketcards.ui.theme.*
 
 @Composable
@@ -504,6 +505,8 @@ private fun StatsGrid(
     onStatClick: ((StatCategory) -> Unit)?,
     compact: Boolean = false
 ) {
+    val hapticHelper = rememberHapticHelper()
+
     val statPairs = listOf(
         StatCategory.MATCHES to formatStat(card.stats.matches),
         StatCategory.RUNS to formatStat(card.stats.runs),
@@ -595,7 +598,10 @@ private fun StatsGrid(
                         }
 
                         Surface(
-                            onClick = { onStatClick?.invoke(stat) },
+                            onClick = {
+                                hapticHelper.lightTap()
+                                onStatClick?.invoke(stat)
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .graphicsLayer {

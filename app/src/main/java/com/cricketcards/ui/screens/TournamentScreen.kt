@@ -36,6 +36,7 @@ import com.cricketcards.game.TournamentStage
 import com.cricketcards.game.TournamentState
 import com.cricketcards.game.TournamentTeam
 import com.cricketcards.ui.theme.*
+import com.cricketcards.ui.theme.appBackgroundBrush
 
 @Composable
 fun TournamentScreen(
@@ -101,16 +102,7 @@ private fun TournamentBracketView(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF030B0F),
-                        Color(0xFF071A12),
-                        Color(0xFF0A1628),
-                        Color(0xFF06101C)
-                    )
-                )
-            )
+            .background(appBackgroundBrush())
     ) {
         Column(
             modifier = Modifier

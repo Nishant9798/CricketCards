@@ -12,6 +12,7 @@ import coil.ImageLoader
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import com.cricketcards.ui.screens.CricketCardsApp
+import com.cricketcards.ui.theme.AppSettingsProvider
 import com.cricketcards.ui.theme.CricketCardsTheme
 import okhttp3.OkHttpClient
 
@@ -52,8 +53,10 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         setContent {
             CricketCardsTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    CricketCardsApp()
+                AppSettingsProvider {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        CricketCardsApp()
+                    }
                 }
             }
         }

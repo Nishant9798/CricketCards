@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cricketcards.data.SettingsManager
 import com.cricketcards.ui.theme.*
+import com.cricketcards.ui.theme.appBackgroundBrush
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,16 +49,7 @@ fun SettingsScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF030B0F),
-                        Color(0xFF071A12),
-                        Color(0xFF0A1628),
-                        Color(0xFF06101C)
-                    )
-                )
-            )
+            .background(appBackgroundBrush())
     ) {
         Column(
             modifier = Modifier

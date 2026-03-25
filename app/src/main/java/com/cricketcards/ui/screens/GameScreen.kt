@@ -48,6 +48,9 @@ import com.cricketcards.ui.sound.rememberGameSoundPlayer
 import com.cricketcards.data.SettingsManager
 import com.cricketcards.ui.isLandscape
 import com.cricketcards.ui.theme.*
+import com.cricketcards.ui.theme.appBackgroundBrush
+import com.cricketcards.ui.theme.winColor
+import com.cricketcards.ui.theme.lossColor
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,16 +66,7 @@ fun GameScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xFF030B0F),
-                        Color(0xFF071A12),
-                        Color(0xFF0A1628),
-                        Color(0xFF06101C)
-                    )
-                )
-            )
+            .background(appBackgroundBrush())
     ) {
         Column(
             modifier = Modifier
@@ -590,9 +584,11 @@ private fun RoundResultPhase(gameState: GameState, onNextRound: () -> Unit) {
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        val wColor = winColor()
+        val lColor = lossColor()
         val (resultText, resultColor, resultIcon) = when (gameState.roundResult) {
-            RoundResult.PLAYER_WIN -> Triple("YOU WIN THIS ROUND!", Color(0xFF43A047), Icons.Default.EmojiEvents)
-            RoundResult.OPPONENT_WIN -> Triple("OPPONENT WINS!", Color(0xFFE53935), Icons.Default.SentimentDissatisfied)
+            RoundResult.PLAYER_WIN -> Triple("YOU WIN THIS ROUND!", wColor, Icons.Default.EmojiEvents)
+            RoundResult.OPPONENT_WIN -> Triple("OPPONENT WINS!", lColor, Icons.Default.SentimentDissatisfied)
             RoundResult.DRAW -> Triple("IT'S A DRAW!", Color(0xFFFFA726), Icons.Default.Balance)
             null -> Triple("", Color.White, Icons.Default.Info)
         }
@@ -876,13 +872,26 @@ private fun GameOverPhase(gameState: GameState, onBackToHome: () -> Unit, onRema
     val isDraw = gameState.playerScore == gameState.opponentScore
     val isLoser = !isWinner && !isDraw
 
-    // Sound
+    // Settings
+    val context = LocalContext.current
+    val settings = remember { SettingsManager.getInstance(context) }
+    val sfxEnabled by settings.sfxEnabled.collectAsState()
+    val sfxVolume by settings.sfxVolume.collectAsState()
+
+    // Haptics
+    val hapticHelper = com.cricketcards.ui.rememberHapticHelper()
+
+    // Sound + Haptics
     val soundPlayer = rememberGameSoundPlayer()
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         scope.launch {
-            if (isWinner) soundPlayer.playVictorySound()
-            else if (isLoser) soundPlayer.playDefeatSound()
+            if (sfxEnabled) {
+                if (isWinner) soundPlayer.playVictorySound(sfxVolume)
+                else if (isLoser) soundPlayer.playDefeatSound(sfxVolume)
+            }
+            if (isWinner) hapticHelper.victoryPattern()
+            else if (isLoser) hapticHelper.defeatPattern()
         }
     }
 
@@ -902,12 +911,15 @@ private fun GameOverPhase(gameState: GameState, onBackToHome: () -> Unit, onRema
         label = "overGlow"
     )
 
+    val wColor = winColor()
+    val lColor = lossColor()
+
     val resultColor: Color
     val resultTitle: String
     val resultSubtitle: String
     val resultIcon = when {
         isWinner -> {
-            resultColor = Color(0xFF43A047)
+            resultColor = wColor
             resultTitle = "CHAMPION!"
             resultSubtitle = "You dominated the pitch!"
             Icons.Default.EmojiEvents
@@ -919,7 +931,7 @@ private fun GameOverPhase(gameState: GameState, onBackToHome: () -> Unit, onRema
             Icons.Default.Balance
         }
         else -> {
-            resultColor = Color(0xFFE53935)
+            resultColor = lColor
             resultTitle = "BOWLED OUT!"
             resultSubtitle = "Better luck next time, champ!"
             Icons.Default.SentimentDissatisfied
